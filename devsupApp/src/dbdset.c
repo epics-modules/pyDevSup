@@ -41,7 +41,7 @@ typedef struct {
     PyObject *support;
     PyObject *scanobj;
 
-    int rawsupport;
+    int not_raw;
 
     IOSCANPVT scan;
 } pyDevice;
@@ -70,14 +70,18 @@ static long parse_link(dbCommon *prec, const char* src)
     Py_INCREF(priv->support);
     Py_DECREF(ret);
 
-    ret = PyObject_GetAttrString(priv->support, "raw");
+    ret = PyObject_GetAttrString(priv->support, "not_raw");
     if(!ret) {
         PyErr_Clear();
-        /* Defaults to 1 if not set. */
-        priv->rawsupport = 1;
+        ret = PyObject_GetAttrString(priv->support, "raw");
+    }
+    if(!ret) {
+        PyErr_Clear();
+        /* Defaults to 0 if not set. */
+        priv->not_raw = 0;
     }
     else if(ret && PyObject_IsTrue(ret)==1)
-        priv->rawsupport = 1;
+        priv->not_raw = 1;
     Py_XDECREF(ret);
     if(PyErr_Occurred())
         return -1;
@@ -191,7 +195,7 @@ static long init_record_in(dbCommon *prec)
 static long init_record_out(dbCommon *prec)
 {
     pyDevice *priv = prec->dpvt;
-    if(priv && !priv->rawsupport)
+    if(priv && priv->not_raw)
         /* This means sucessful read but do not process to clear UDF */
         return 2;
     return 0;
@@ -362,7 +366,7 @@ static long process_record_in(dbCommon *prec)
 {
     pyDevice *priv = prec->dpvt;
     long ret = process_record(prec);
-    if(ret==0 && priv && !priv->rawsupport) {
+    if(ret==0 && priv && priv->not_raw) {
         /* This means sucessful read but do not process to clear UDF */
         ret = 2;
     }

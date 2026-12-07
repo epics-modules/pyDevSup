@@ -224,8 +224,8 @@ class _ParamSupBase(object):
         # This value is set by:
         #     info("pyfield", "RVAL")
         # in the db file record.
-        # It is used as 'rawsupport' in dbdset.c.
-        self.raw = fname=='RVAL'
+        # It is used as 'not_raw' in dbdset.c.
+        self.not_raw = fname!='RVAL'
         self.vfld = rec.field(fname)
         self.vdata = None
         if len(self.vfld)>1:
