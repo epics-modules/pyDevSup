@@ -1,5 +1,17 @@
 ifneq ($(T_A),)
-ifneq ($(dir $($(lastword $(MAKEFILE_LIST)))), $(TOP)/configure)
+
+THIS_PATH=$(dir $(CURDIR))
+TOP_PATH=$(realpath $(TOP))
+ifneq (,$(wildcard $(TOP_PATH)/devsupApp/src/devsup/ptable.py ))
+# Test whether we are building the pyDevSup module itself, or a dependancy.
+# It is very improbable that some other module would have a ptable.py in this path.
+CONFIGURE_PATH=$(TOP_PATH)/configure/
+endif
+
+ifneq ($(THIS_PATH), $(CONFIGURE_PATH))
+# This script should not be used in the pyDevSup/configure folder
+# because it requires CONFIG_PY.Common.$(T_A) - which is being created.
+
 ifeq ($(PYTHON),)
 # Older EPICS base does not do this automatically.
 -include $(TOP)/configure/CONFIG_SITE.local
@@ -37,5 +49,5 @@ endif
 #PROD_SYS_LIBS += python$(PY_LD_VER)
 PY_INSTALL_DIR = $(INSTALL_LOCATION)/python$(PY_LD_VER)/$(T_A)
 
-endif # ifneq ($(TOP)/configure)
+endif # ifneq ($(TOP)/configure/)
 endif # ifneq ($(T_A),)

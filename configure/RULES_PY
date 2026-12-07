@@ -1,4 +1,15 @@
 ifneq ($(T_A),)
+
+THIS_PATH=$(dir $(CURDIR))
+TOP_PATH=$(realpath $(TOP))
+ifneq (,$(wildcard $(TOP_PATH)/devsupApp/src/devsup/ptable.py ))
+# Test whether we are building the pyDevSup module itself, or a dependancy.
+# It is very improbable that some other module would have a ptable.py in this path.
+CONFIGURE_PATH=$(TOP_PATH)/configure/
+endif
+
+ifneq ($(THIS_PATH), $(CONFIGURE_PATH))
+
 ifndef PY_INSTALL_DIR
 $(error Must include CONFIG_PY)
 endif
@@ -13,4 +24,5 @@ $(PY_FILES) : $(PY_INSTALL_DIR)/%: ../%
 
 build: $(PY_FILES)
 
-endif
+endif # CONFIGURE_PATH
+endif # $(T_A)

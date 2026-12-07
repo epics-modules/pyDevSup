@@ -27,3 +27,9 @@ ifdef T_A
  -include $(TOP)/configure/CONFIG_SITE.$(EPICS_HOST_ARCH).$(T_A)
 endif
 
+ifeq ($(PY_INSTALL_DIR), )
+# This is a workaround to the issue noted at https://github.com/epics-base/epics-base/pull/1008
+# It causes the file not to be included if INSTALL_LOCATION is set in EPICS base by CONFIG_SITE.
+-include $(INSTALL_LOCATION)/cfg/CONFIG_PY
+endif
+
