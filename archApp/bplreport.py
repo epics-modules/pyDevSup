@@ -88,7 +88,7 @@ def _stopWorker():
     print ('BPL worker stopped')
 
 class ReportItem(object):
-    raw = True
+    not_raw = True
     def __init__(self, rec, args):
         # "<operation> <report>.<index>.<attribute> "
         opname, src = args.split(None,2)[:2]
