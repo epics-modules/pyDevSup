@@ -7,6 +7,7 @@
 
 #include <epicsVersion.h>
 #include <epicsThread.h>
+#include <epicsStdio.h>
 #include <assert.h>
 #include <dbCommon.h>
 #include <dbStaticLib.h>
