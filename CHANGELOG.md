@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Unit tests for `waveform`, `aai` and `aao` array records ([#61](https://github.com/epics-modules/pyDevSup/pull/61))
 - CI jobs for Python 3.14 and 3.15 on Linux, macOS and Windows, and a job
   pinned to EPICS Base R7.0.10 alongside the moving 7.0 branch
+- CI workflow that builds the documentation on every push and pull request
+  and publishes it to GitHub Pages from `master`.
 
 ### Changed
 
@@ -26,6 +28,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The "No such field" `AttributeError` now includes the field name ([#61](https://github.com/epics-modules/pyDevSup/pull/61))
 - CI: updated `actions/checkout` and `actions/setup-python` to v7, and the
   ci-scripts submodule to v3.4.4
+
+### Removed
+
+- `make sphinx-commit` and `commit-gh.sh`: the documentation is now published
+  by CI
 
 ### Fixed
 
