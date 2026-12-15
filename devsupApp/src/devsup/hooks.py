@@ -40,9 +40,11 @@ def addHook(state, func):
 def initHook(state):
     """Decorator for initHook functions
 
-    @initHook("AfterIocRunning")
-    def myfn():
-        pass
+    Example::
+
+        @initHook("AfterIocRunning")
+        def myfn():
+            pass
     """
     def _add(fn):
         addHook(state, fn)
