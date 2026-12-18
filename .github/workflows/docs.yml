@@ -1,0 +1,65 @@
+name: Docs
+
+# Build the Sphinx documentation on every push and pull request (warnings are
+# errors), and publish it to GitHub Pages from master.
+#
+# autodoc imports the compiled devsup._dbapi extension, so EPICS Base and the
+# module are built first, the same way as in ci-scripts-build.yml.
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+env:
+  SETUP_PATH: .ci-local:.ci
+  BASE: "7.0"
+  CMP: gcc
+  BCFG: default
+
+jobs:
+  build:
+    name: Build documentation
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        submodules: true
+        # Full history and tags, so conf.py can take the version from git
+        fetch-depth: 0
+    - name: Set up Python
+      uses: actions/setup-python@v7
+      with:
+        python-version: "3.14"
+    - name: Install Python dependencies
+      run: |
+        python -m pip install --only-binary :all: -r requirements-latest.txt -r documentation/requirements.txt
+        echo "PYTHON=$(which python)" > configure/CONFIG_SITE.local
+    - name: Prepare and compile dependencies
+      run: python .ci/cue.py prepare
+    - name: Build main module
+      run: python .ci/cue.py build
+    - name: Build HTML documentation
+      run: python .ci/cue.py build sphinx "SPHINXOPTS=-W --keep-going"
+    - name: Upload documentation
+      uses: actions/upload-pages-artifact@v5
+      with:
+        path: documentation/_build/html
+
+  deploy:
+    name: Publish to GitHub Pages
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+    - name: Deploy to GitHub Pages
+      id: deployment
+      uses: actions/deploy-pages@v5

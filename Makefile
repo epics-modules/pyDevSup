@@ -26,8 +26,4 @@ nose sphinx sh ipython: all
 sphinx-clean:
 	$(MAKE) -C documentation clean PYTHON=$(PYTHON)
 
-sphinx-commit: sphinx
-	touch documentation/_build/html/.nojekyll
-	./commit-gh.sh documentation/_build/html
-
-.PHONY: nose sphinx sphinx-commit sphinx-clean
+.PHONY: nose sphinx sphinx-clean
