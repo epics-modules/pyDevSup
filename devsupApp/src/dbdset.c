@@ -73,7 +73,15 @@ static long parse_link(dbCommon *prec, const char* src)
     ret = PyObject_GetAttrString(priv->support, "not_raw");
     if(!ret) {
         PyErr_Clear();
+        /* 'raw' is the deprecated name for 'not_raw', warn users if used */
         ret = PyObject_GetAttrString(priv->support, "raw");
+        if(ret && PyErr_WarnFormat(PyExc_FutureWarning, 1,
+                    "%s: device support attribute 'raw' is deprecated, use 'not_raw'",
+                    Py_TYPE(priv->support)->tp_name)) {
+            /* a warnings filter turned this into an exception */
+            Py_DECREF(ret);
+            return -1;
+        }
     }
     if(!ret) {
         PyErr_Clear();
@@ -196,7 +204,8 @@ static long init_record_out(dbCommon *prec)
 {
     pyDevice *priv = prec->dpvt;
     if(priv && priv->not_raw)
-        /* This means sucessful read but do not process to clear UDF */
+        /* The Python support owns VAL: tell record support not to
+         * initialize VAL from RVAL */
         return 2;
     return 0;
 }
@@ -357,9 +366,7 @@ static long process_record(dbCommon *prec)
 
 static long process_record_out(dbCommon *prec)
 {
-    pyDevice *priv = prec->dpvt;
-    long ret = process_record(prec);
-    return ret;
+    return process_record(prec);
 }
 
 static long process_record_in(dbCommon *prec)
@@ -367,7 +374,9 @@ static long process_record_in(dbCommon *prec)
     pyDevice *priv = prec->dpvt;
     long ret = process_record(prec);
     if(ret==0 && priv && priv->not_raw) {
-        /* This means sucessful read but do not process to clear UDF */
+        /* The Python support wrote VAL: tell record support not to
+         * convert RVAL to VAL.  Some record types (eg. bi, mbbi) only
+         * clear UDF during that conversion. */
         ret = 2;
     }
     return ret;
@@ -448,7 +457,7 @@ static long python_asub(aSubRecord* prec)
         pystate = PyGILState_Ensure();
 
     if(priv->support && process_common((dbCommon*)prec)) {
-        fprintf(stderr, "%s: Exception in process_record\n", prec->name);
+        fprintf(stderr, "%s: Exception in python_asub\n", prec->name);
         PyErr_Print();
         PyErr_Clear();
         (void)recGblSetSevr(prec, INVALID_ALARM, READ_ALARM);

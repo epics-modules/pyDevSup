@@ -245,14 +245,10 @@ class _ParamSupGet(_ParamSupBase):
         with self.inst.table.lock:
             value, alarm, stat, amsg = self.inst.value, self.inst.alarm, self.inst.stat, self.inst.amsg
             self.inst.table.log.debug('%s -> %s (%s)', self.inst.name, rec.NAME, value)
+
+        if value is not None:
             if stat is None:
                 stat = COMM_ALARM
-            if value is not None:
-                if self.udf.getval():
-                    # Some record types only clear the UDF field if RVAL processing is used.
-                    self.udf.putval(0)
-        
-        if value is not None:
             if self.vdata is None:
                 self.vfld.putval(value)
             else:
@@ -260,6 +256,10 @@ class _ParamSupGet(_ParamSupBase):
                     value = value[:len(self.vdata)]
                 self.vdata[:len(value)] = value
                 self.vfld.putarraylen(len(value))
+            # Clear UDF only after the value was written successfully.
+            # Some record types only clear UDF themselves when RVAL is converted.
+            if self.udf.getval():
+                self.udf.putval(0)
             rec.setSevr(alarm, stat, amsg)
         else:
             # undefined value
@@ -289,14 +289,7 @@ class _ParamSupSet(_ParamSupGet):
                 stat = self.inst.stat
                 if stat is None:
                     stat = COMM_ALARM
-                if self.inst.value is not None:
-                    if self.udf.getval():
-                        # Some record types only clear the UDF field if RVAL processing is used.
-                        self.udf.putval(0)
-                    rec.setSevr(self.inst.alarm, stat, self.inst.amsg)
-                else:
-                    # undefined value
-                    rec.setSevr(INVALID_ALARM, UDF_ALARM)
+                rec.setSevr(self.inst.alarm, stat, self.inst.amsg)
                 for G in self.inst._groups:
                     G._exec()
                     

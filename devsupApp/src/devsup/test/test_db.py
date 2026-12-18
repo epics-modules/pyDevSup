@@ -1,8 +1,11 @@
 
+import contextlib
+import io
 import os
 import unittest
 import tempfile
 import time
+import warnings
 
 import numpy
 from numpy.testing import assert_array_almost_equal, assert_array_equal
@@ -10,6 +13,7 @@ from numpy.testing import assert_array_almost_equal, assert_array_equal
 from ..db import getRecord
 from .. import _dbapi
 from .. import _init
+from .. import ptable
 
 from .util import IOCHelper
 
@@ -449,3 +453,132 @@ class TestAlarm(IOCHelper):
             rec.setSevr(_dbapi.MAJOR_ALARM, _dbapi.COMM_ALARM)
             self.assertEqual(rec.NSEV, _dbapi.MAJOR_ALARM)
             self.assertEqual(rec.NSTA, _dbapi.COMM_ALARM)
+
+class TestPTableUDF(IOCHelper):
+    """UDF handling of ptable device support.
+
+    longin and bi with VAL written directly skip the record support
+    code which clears UDF, so ptable clears it after a successful read.
+    """
+    db = """
+        record(longin, "ptudf:li") {
+            field(DTYP, "Python Device")
+            field(INP , "@devsup.ptable ptudf get A")
+        }
+        record(bi, "ptudf:bi") {
+            field(DTYP, "Python Device")
+            field(INP , "@devsup.ptable ptudf get A")
+        }
+        record(longin, "ptudf:none") {
+            field(DTYP, "Python Device")
+            field(INP , "@devsup.ptable ptudf get N")
+        }
+        record(longin, "ptudf:bad") {
+            field(DTYP, "Python Device")
+            field(INP , "@devsup.ptable ptudf get BAD")
+        }
+        record(longout, "ptudf:lo") {
+            field(DTYP, "Python Device")
+            field(OUT , "@devsup.ptable ptudf set O")
+        }
+    """
+
+    class Table(ptable.TableBase):
+        A = ptable.Parameter()
+        N = ptable.Parameter()    # never set, stays None
+        BAD = ptable.Parameter()
+        O = ptable.Parameter()
+
+    def setUp(self):
+        # The table must exist before iocInit() attaches records to it.
+        self.table = self.Table(name='ptudf')
+        self.addCleanup(ptable._tables.pop, 'ptudf', None)
+        self.table.A.value = 1
+        self.table.BAD.value = 'not a number'
+        super(TestPTableUDF, self).setUp()
+
+    def assertUDF(self, name, udf, sevr, stat=None):
+        rec = getRecord(name)
+        with rec:
+            self.assertEqual(rec.UDF, udf)
+            self.assertEqual(rec.SEVR, sevr)
+            if stat is not None:
+                self.assertEqual(rec.STAT, stat)
+
+    def test_input_clears_udf(self):
+        for name in ('ptudf:li', 'ptudf:bi'):
+            self.assertUDF(name, 1, _dbapi.INVALID_ALARM, _dbapi.UDF_ALARM)
+            getRecord(name).scan(sync=True)
+            self.assertUDF(name, 0, _dbapi.NO_ALARM, _dbapi.NO_ALARM)
+            with getRecord(name) as rec:
+                self.assertEqual(rec.VAL, 1)
+
+    def test_none_value_stays_udf(self):
+        self.assertEqual(getRecord('ptudf:none').scan(sync=True), 2)
+        self.assertUDF('ptudf:none', 1, _dbapi.INVALID_ALARM, _dbapi.UDF_ALARM)
+
+    def test_failed_write_stays_udf(self):
+        # Writing a str to a longin raises, so UDF must not be cleared.
+        # The exception is expected: capture the traceback so it isn't
+        # printed in the test output, and check that it was reported.
+        BAD = getRecord('ptudf:bad')
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(BAD.scan(sync=True), 2)
+            self.assertIn('TypeError', err.getvalue())
+        self.assertUDF('ptudf:bad', 1, _dbapi.INVALID_ALARM, _dbapi.READ_ALARM)
+        
+        # Now we write a valid numeric value.
+        # This causes UDF to be cleared.
+        self.table.BAD.value = 1
+        self.assertEqual(BAD.scan(sync=True), 2)
+        self.assertEqual(BAD.VAL, 1)
+        
+        # Now we write an invalid string value again.
+        # This does not cause UDF to be reset, but does raise an alarm.
+        self.table.BAD.value = 'also not a number'
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(BAD.scan(sync=True), 2)
+            self.assertIn('TypeError', err.getvalue())
+        self.assertUDF('ptudf:bad', 0, _dbapi.INVALID_ALARM, _dbapi.READ_ALARM)
+
+    def test_output_never_set_stays_udf(self):
+        # Processing an output record whose VAL was never set must not
+        # clear UDF, however many times it is processed.
+        for _ in range(2):
+            self.assertEqual(getRecord('ptudf:lo').scan(sync=True), 0)
+            self.assertUDF('ptudf:lo', 1, _dbapi.INVALID_ALARM, _dbapi.UDF_ALARM)
+
+class TestRawDeprecated(IOCHelper):
+    """'raw' is the deprecated name for the 'not_raw' attribute"""
+    db = """
+        record(bi, "raw:bi") {
+            field(DTYP, "Python Device")
+            field(INP , "@devsup.test.test_db|TestRawDeprecated")
+        }
+    """
+    autostart = False
+
+    class RawSupport(object):
+        raw = True  # deprecated spelling of not_raw = True
+        def process(self, rec, reason):
+            rec.VAL = 1
+        def detach(self, rec):
+            pass
+
+    @classmethod
+    def build(klass, rec, args):
+        return klass.RawSupport()
+
+    def test_raw(self):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            self.iocInit()
+        self.assertTrue(any(issubclass(w.category, FutureWarning)
+                            and "'raw'" in str(w.message) for w in caught))
+
+        rec = getRecord('raw:bi')
+        self.assertEqual(rec.scan(sync=True), 0)
+        with rec:
+            # Still treated as not_raw: the VAL written by process() is
+            # not overwritten by converting RVAL (0).
+            self.assertEqual(rec.VAL, 1)
