@@ -42,7 +42,7 @@ typedef struct {
     PyObject *support;
     PyObject *scanobj;
 
-    int rawsupport;
+    int not_raw;
 
     IOSCANPVT scan;
 } pyDevice;
@@ -71,11 +71,26 @@ static long parse_link(dbCommon *prec, const char* src)
     Py_INCREF(priv->support);
     Py_DECREF(ret);
 
-    ret = PyObject_GetAttrString(priv->support, "raw");
-    if(!ret)
+    ret = PyObject_GetAttrString(priv->support, "not_raw");
+    if(!ret) {
         PyErr_Clear();
+        /* 'raw' is the deprecated name for 'not_raw', warn users if used */
+        ret = PyObject_GetAttrString(priv->support, "raw");
+        if(ret && PyErr_WarnFormat(PyExc_FutureWarning, 1,
+                    "%s: device support attribute 'raw' is deprecated, use 'not_raw'",
+                    Py_TYPE(priv->support)->tp_name)) {
+            /* a warnings filter turned this into an exception */
+            Py_DECREF(ret);
+            return -1;
+        }
+    }
+    if(!ret) {
+        PyErr_Clear();
+        /* Defaults to 0 if not set. */
+        priv->not_raw = 0;
+    }
     else if(ret && PyObject_IsTrue(ret)==1)
-        priv->rawsupport = 1;
+        priv->not_raw = 1;
     Py_XDECREF(ret);
     if(PyErr_Occurred())
         return -1;
@@ -181,15 +196,17 @@ static long report(int lvl)
     return 0;
 }
 
-static long init_record(dbCommon *prec)
+static long init_record_in(dbCommon *prec)
 {
     return 0;
 }
 
-static long init_record2(dbCommon *prec)
+static long init_record_out(dbCommon *prec)
 {
     pyDevice *priv = prec->dpvt;
-    if(priv && priv->rawsupport)
+    if(priv && priv->not_raw)
+        /* The Python support owns VAL: tell record support not to
+         * initialize VAL from RVAL */
         return 2;
     return 0;
 }
@@ -348,12 +365,21 @@ static long process_record(dbCommon *prec)
     return 0;
 }
 
-static long process_record2(dbCommon *prec)
+static long process_record_out(dbCommon *prec)
+{
+    return process_record(prec);
+}
+
+static long process_record_in(dbCommon *prec)
 {
     pyDevice *priv = prec->dpvt;
     long ret = process_record(prec);
-    if(ret==0 && priv && priv->rawsupport)
+    if(ret==0 && priv && priv->not_raw) {
+        /* The Python support wrote VAL: tell record support not to
+         * convert RVAL to VAL.  Some record types (eg. bi, mbbi) only
+         * clear UDF during that conversion. */
         ret = 2;
+    }
     return ret;
 }
 
@@ -375,18 +401,14 @@ typedef struct {
     DEVSUPFUN linconv;
 } dset6;
 
-static dset6 pydevsupComSpec = {{6, (DEVSUPFUN)&report, (DEVSUPFUN)&init,
-                             (DEVSUPFUN)&init_record,
-                             (DEVSUPFUN)&get_iointr_info},
-                            (DEVSUPFUN)&process_record};
 static dset6 pydevsupComOut = {{6, (DEVSUPFUN)&report, (DEVSUPFUN)&init,
-                                (DEVSUPFUN)&init_record2,
+                                (DEVSUPFUN)&init_record_out,
                                 (DEVSUPFUN)&get_iointr_info},
-                               (DEVSUPFUN)&process_record};
+                               (DEVSUPFUN)&process_record_out};
 static dset6 pydevsupComIn = {{6, (DEVSUPFUN)&report, (DEVSUPFUN)&init,
-                                (DEVSUPFUN)&init_record,
+                                (DEVSUPFUN)&init_record_in,
                                 (DEVSUPFUN)&get_iointr_info},
-                               (DEVSUPFUN)&process_record2};
+                               (DEVSUPFUN)&process_record_in};
 
 static long python_asub(aSubRecord* prec)
 {
@@ -436,7 +458,7 @@ static long python_asub(aSubRecord* prec)
         pystate = PyGILState_Ensure();
 
     if(priv->support && process_common((dbCommon*)prec)) {
-        fprintf(stderr, "%s: Exception in process_record\n", prec->name);
+        fprintf(stderr, "%s: Exception in python_asub\n", prec->name);
         PyErr_Print();
         PyErr_Clear();
         (void)recGblSetSevr(prec, INVALID_ALARM, READ_ALARM);
@@ -456,9 +478,8 @@ rset* pvar_rset_aSubRSET;
 
 int isPyRecord(dbCommon *prec)
 {
-    if(prec->dset==(dset*)&pydevsupComSpec
-            || prec->dset==(dset*)&pydevsupComIn
-            || prec->dset==(dset*)&pydevsupComOut)
+    if(prec->dset==(dset*)&pydevsupComIn ||
+       prec->dset==(dset*)&pydevsupComOut)
         return 1;
     if(prec->rset==pvar_rset_aSubRSET) {
         aSubRecord *psub = (aSubRecord*)prec;
@@ -478,13 +499,11 @@ int canIOScanRecord(dbCommon *prec)
 
 static
 const dset* pydsets[] = {
-    &pydevsupComSpec.com,
     &pydevsupComIn.com,
     &pydevsupComOut.com,
 };
 
 static const char* pydsetnames[] = {
-    "pydevsupComSpec",
     "pydevsupComIn",
     "pydevsupComOut",
 };

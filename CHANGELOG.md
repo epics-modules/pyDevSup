@@ -26,8 +26,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The "No such field" `AttributeError` now includes the field name ([#61](https://github.com/epics-modules/pyDevSup/pull/61))
 - CI: updated `actions/checkout` and `actions/setup-python` to v7, and the
   ci-scripts submodule to v3.4.4
+- The device support attribute `raw` is renamed `not_raw`, matching its
+  meaning: the support writes VAL directly instead of using RVAL ([#65](https://github.com/epics-modules/pyDevSup/pull/65))
+
+### Deprecated
+
+- The device support attribute `raw`. It is still accepted when `not_raw` is
+  not defined, but prints a `FutureWarning` ([#65](https://github.com/epics-modules/pyDevSup/pull/65))
+
+### Removed
+
+- The unused `pydevsupComSpec` device support. Use `pydevsupComIn` or
+  `pydevsupComOut` instead ([#65](https://github.com/epics-modules/pyDevSup/pull/65))
 
 ### Fixed
+
+- Many `ptable` records (eg. `longin`, `bi`, `mbbi`, `stringin`, and output
+  records updated from the table) stayed in `UDF_ALARM` even after reading a
+  valid value. `ptable` now clears UDF once a value has been written to the
+  record ([#65](https://github.com/epics-modules/pyDevSup/pull/65))
 
 - Unit test segfaults when a test case reused a record name from an earlier
   test case: `IOCHelper` now clears the `getRecord()` cache on teardown.

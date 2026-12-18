@@ -61,14 +61,18 @@ and the string "some other string".
   The module :mod:`devsup.interfaces` provides a Zope Interface
   definition by this name which may be referenced.
 
-  .. attribute:: raw
+  .. attribute:: not_raw
 
     A boolean value indicating whether this device support
-    uses "raw" access.  A Raw support module will update
+    bypasses "raw" (RVAL) access.  A not_raw support module will update
     the VAL field even if the recordtype has an RVAL field
-    (eg. ai/ao, mbbi/mbbo).
+    (eg. ai/ao, bi/bo, mbbi/mbbo).
 
     Omitting this attribute is the same as False.
+
+    .. note:: Use of the ``raw`` attribute is deprecated because it actually
+       meant 'not raw'.  It remains synonymous with ``not_raw``, and is only
+       checked when ``not_raw`` is not defined.  Using it prints a ``FutureWarning``.
 
   .. method:: process(record, reason)
 
