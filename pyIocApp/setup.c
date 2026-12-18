@@ -36,9 +36,12 @@ static void cleanupPy(void *junk)
     if(done) return;
     done = 1;
 
-    PyThreadState *state = PyGILState_GetThisThreadState();
-
-    PyEval_RestoreThread(state);
+    /* epicsExit() runs exit hooks on the thread that calls it.  For
+     * epicsExitLater() (iocStats/linStat SYSRESET) that is a new thread
+     * with no Python thread state, which PyGILState_Ensure() creates.
+     * Not released, as Py_Finalize() deletes all thread states.
+     */
+    (void)PyGILState_Ensure();
 
     if(PyRun_SimpleString("import devsup\n"
                           "devsup._fini(iocMain=True)\n"
